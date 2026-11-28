@@ -19,6 +19,7 @@ export type FbPage = {
   mentionRoleId?: string;
   lastPostTime?: string; // ISO time of the newest post already handled
   lastError?: string | null;
+  sentPostIds?: string[]; // recent post IDs already sent (auto or manual), used to avoid duplicates
 };
 
 export const DEFAULT_TEMPLATE = "**{page_name}** posted on Facebook\n\n{message}\n\n{post_url}";
@@ -52,10 +53,10 @@ export async function fetchPageInfo(pageId: string, token: string) {
   return json as { id: string; name: string };
 }
 
-export async function fetchRecentPosts(pageId: string, token: string): Promise<FbPost[]> {
+export async function fetchRecentPosts(pageId: string, token: string, limit = 5): Promise<FbPost[]> {
   const fields = "id,message,story,created_time,permalink_url,full_picture";
   const res = await fetch(
-    `${GRAPH}/${pageId}/posts?fields=${fields}&limit=5&access_token=${encodeURIComponent(token)}`,
+    `${GRAPH}/${pageId}/posts?fields=${fields}&limit=${limit}&access_token=${encodeURIComponent(token)}`,
     { cache: "no-store" }
   );
   const json = await res.json();
@@ -109,11 +110,22 @@ export async function pollAllPages() {
         }
 
         const fresh = posts.filter((p) => +new Date(p.created_time) > +new Date(page.lastPostTime!));
+        let posted = 0;
         for (const p of fresh) {
-          await postToDiscord(page, p);
-          await col.updateOne({ _id: page._id }, { $set: { lastPostTime: p.created_time, lastError: null } });
+          // Skip posts that were already sent manually from the dashboard.
+          if (!page.sentPostIds?.includes(p.id)) {
+            await postToDiscord(page, p);
+            posted++;
+          }
+          await col.updateOne(
+            { _id: page._id },
+            {
+              $set: { lastPostTime: p.created_time, lastError: null },
+              $push: { sentPostIds: { $each: [p.id], $slice: -100 } },
+            } as any
+          );
         }
-        return { page: page.pageName, posted: fresh.length };
+        return { page: page.pageName, posted };
       } catch (e: any) {
         await col.updateOne({ _id: page._id }, { $set: { lastError: String(e.message).slice(0, 300) } });
         return { page: page.pageName, error: e.message };

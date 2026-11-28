@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { ManualSender } from "./ManualSender";
 
 const DEFAULT_TEMPLATE = "**{page_name}** posted on Facebook\n\n{message}\n\n{post_url}";
 const VARS = ["message", "post_url", "image", "page_name", "created_time", "post_id"];
@@ -63,6 +64,7 @@ export function FacebookManager({ guildId }: { guildId: string }) {
             <button className="primary" onClick={() => patch(p._id, { channelId: p.channelId, mentionRoleId: p.mentionRoleId ?? "", embedColor: p.embedColor, useEmbed: p.useEmbed, includeImage: p.includeImage, template: p.template })}>Save page</button>
             <button className="danger" onClick={() => remove(p._id)}>Remove page</button>
           </div>
+          <ManualSender guildId={guildId} pageId={p._id} defaultChannelId={p.channelId} />
         </section>
       ))}
 
